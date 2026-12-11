@@ -5,7 +5,11 @@
   const D = GAH.dados;
   const SITUACOES = [['analise', 'Em análise'], ['proposta', 'Proposta enviada'], ['disputa', 'Em disputa'], ['ganha', 'Ganha'], ['perdida', 'Perdida'], ['desistencia', 'Desistência / deserta']];
   const PORTAIS = ['Compras.gov.br', 'BLL Compras', 'BNC', 'Licitanet', 'Portal de Compras Públicas', 'Licitações-e (BB)', 'Bolsa de Licitações e Leilões', 'Portal próprio do órgão', 'Outro'];
-  const COLUNAS = [['analise', 'Em análise'], ['proposta', 'Proposta enviada'], ['disputa', 'Em disputa'], ['ganha', 'Ganhas'], ['fim', 'Perdidas e desistências']];
+  // na tela principal ficam só as licitações em andamento; ganhas, perdidas e desistências ficam em "Encerradas"
+  const COLUNAS = [['analise', 'Em análise'], ['proposta', 'Proposta enviada'], ['disputa', 'Em disputa']];
+  const ENCERRADAS = ['ganha', 'perdida', 'desistencia'];
+  const ROTULO_FIM = { ganha: ['ok', 'Ganha'], perdida: ['critico', 'Perdida'], desistencia: ['', 'Desistência / deserta'] };
+  const estado = { vista: 'andamento', busca: '', resultado: '' };
 
   function form(item) {
     const l = item || { status: 'analise' };
@@ -61,18 +65,20 @@
     const decididas = lic.filter((l) => ['ganha', 'perdida'].includes(l.status));
     const ganhas = lic.filter((l) => l.status === 'ganha');
     const abertas = lic.filter((l) => ['analise', 'proposta', 'disputa'].includes(l.status));
-    const col = (id) => lic.filter((l) => (id === 'fim' ? ['perdida', 'desistencia'].includes(l.status) : l.status === id));
+    const col = (id) => lic.filter((l) => l.status === id);
+    const encerradas = lic.filter((l) => ENCERRADAS.includes(l.status));
+    const verEncerradas = estado.vista === 'encerradas';
 
-    main.innerHTML =
-      '<div class="cabecalho-tela"><div><h1>Licitações</h1><p>Editais em andamento e resultados. As datas de disputa aparecem na Agenda.</p></div>' +
-      '<div class="acoes"><button class="botao" id="nova-lic">+ Nova licitação</button></div></div>' +
+    const kpis =
       '<div class="kpis">' +
       '<div class="kpi"><span class="kpi-rotulo">Em andamento</span><span class="kpi-valor">' + abertas.length + '</span><span class="kpi-nota">' + moeda(abertas.reduce((s, l) => s + calc.num(l.valorProposta || l.valorEstimado), 0)) + ' em jogo</span></div>' +
       '<div class="kpi"><span class="kpi-rotulo">Ganhas</span><span class="kpi-valor">' + ganhas.length + '</span><span class="kpi-nota">' + moeda(ganhas.reduce((s, l) => s + calc.num(l.valorProposta), 0)) + '</span></div>' +
       '<div class="kpi"><span class="kpi-rotulo">Taxa de sucesso</span><span class="kpi-valor">' + (decididas.length ? pct(ganhas.length / decididas.length) : '—') + '</span><span class="kpi-nota">ganhas ÷ (ganhas + perdidas)</span></div>' +
       '<div class="kpi"><span class="kpi-rotulo">Próxima disputa</span><span class="kpi-valor" style="font-size:1.2rem">' + (abertas.find((l) => l.dataDisputa >= hoje) ? dataBR(abertas.find((l) => l.dataDisputa >= hoje).dataDisputa) : '—') + '</span><span class="kpi-nota">' + esc((abertas.find((l) => l.dataDisputa >= hoje) || {}).orgao || 'nenhuma marcada') + '</span></div>' +
-      '</div>' +
-      '<div class="quadro" style="grid-template-columns:repeat(5,minmax(210px,1fr))">' +
+      '</div>';
+
+    const quadro =
+      '<div class="quadro" style="grid-template-columns:repeat(3,minmax(210px,1fr))">' +
       COLUNAS.map(([id, nome]) => {
         const itens = col(id);
         return '<section class="coluna-quadro"><h3>' + nome + ' <span>' + itens.length + '</span></h3><div class="cartoes">' +
@@ -81,13 +87,62 @@
                 '<span class="sub">' + esc(l.objeto || l.produto || '') + '</span>' +
                 '<span class="sub">' + (l.dataDisputa ? dataBR(l.dataDisputa) + (l.horaDisputa ? ' ' + esc(l.horaDisputa) : '') : 'sem data') + (l.portal ? ' · ' + esc(l.portal) : '') + '</span>' +
                 (l.valorProposta || l.valorEstimado ? '<span class="sub"><b>' + moeda(l.valorProposta || l.valorEstimado) + '</b></span>' : '') +
-                (l.status === 'desistencia' ? '<span class="selo">desistência</span>' : '') +
                 (linkSeguro(l.linkEdital) ? '<a class="sub" href="' + esc(linkSeguro(l.linkEdital)) + '" target="_blank" rel="noopener" data-sem-abrir>Abrir edital</a>' : '') +
                 '</div>').join('')
             : '<p class="texto-suave" style="margin:0;font-size:.85rem">Nenhuma.</p>') +
           '</div></section>';
       }).join('') +
       '</div>';
+
+    // encerradas: da mais recente para a mais antiga, com busca e filtro de resultado
+    const t = estado.busca.trim().toLowerCase();
+    const listaFim = encerradas
+      .filter((l) => !estado.resultado || l.status === estado.resultado)
+      .filter((l) => !t || [l.orgao, l.cidade, l.uf, l.objeto, l.produto, l.numeroEdital, l.portal].some((v) => String(v || '').toLowerCase().includes(t)))
+      .reverse();
+    const contar = (st) => encerradas.filter((l) => l.status === st).length;
+    const tabelaFim =
+      '<section class="painel"><div class="painel-cab"><div class="filtros" style="flex:1">' +
+      '<input class="filtro busca" id="lic-busca" type="search" placeholder="Buscar órgão, cidade, objeto, licença ou nº do edital" value="' + esc(estado.busca) + '" aria-label="Buscar">' +
+      '<select class="filtro" id="lic-resultado" aria-label="Resultado">' + opcoes([['ganha', 'Ganhas (' + contar('ganha') + ')'], ['perdida', 'Perdidas (' + contar('perdida') + ')'], ['desistencia', 'Desistências / desertas (' + contar('desistencia') + ')']], estado.resultado, 'Todos os resultados (' + encerradas.length + ')') + '</select>' +
+      '</div></div>' +
+      (listaFim.length
+        ? '<div class="tabela-rolagem"><table class="tabela"><thead><tr><th>Disputa</th><th>Órgão</th><th>Objeto</th><th>Portal</th><th class="valor">Valor</th><th>Resultado</th></tr></thead><tbody>' +
+          listaFim.map((l) => {
+            const [cls, txt] = ROTULO_FIM[l.status];
+            return '<tr class="clicavel" tabindex="0" data-lic="' + esc(l.id) + '"><td>' + (l.dataDisputa ? dataBR(l.dataDisputa) : 'sem data') + '</td>' +
+              '<td><strong>' + esc(l.orgao) + '</strong>' + (l.cidade || l.uf ? '<span class="sub">' + esc([l.cidade, l.uf].filter(Boolean).join(' · ')) + '</span>' : '') + '</td>' +
+              '<td>' + esc(l.objeto || l.produto || '') + '</td><td>' + esc(l.portal || '') + '</td>' +
+              '<td class="valor">' + (l.valorProposta || l.valorEstimado ? moeda(l.valorProposta || l.valorEstimado) : '—') + '</td>' +
+              '<td><span class="selo ' + cls + '">' + txt + '</span></td></tr>';
+          }).join('') + '</tbody></table></div>'
+        : '<div class="vazio"><strong>' + (encerradas.length ? 'Nenhuma licitação com essa busca' : 'Nenhuma licitação encerrada ainda') + '</strong>' + (encerradas.length ? 'Mude a busca ou o filtro.' : 'Quando uma licitação for marcada como ganha, perdida ou desistência, ela aparece aqui.') + '</div>') +
+      '</section>';
+
+    main.innerHTML =
+      '<div class="cabecalho-tela"><div><h1>' + (verEncerradas ? 'Licitações encerradas' : 'Licitações') + '</h1><p>' + (verEncerradas ? 'Ganhas, perdidas e desistências. Clique em uma para ver os detalhes.' : 'Editais em andamento. As datas de disputa aparecem na Agenda.') + '</p></div>' +
+      '<div class="acoes">' +
+      (verEncerradas
+        ? '<button class="botao secundario" id="lic-vista">← Voltar para em andamento</button>'
+        : '<button class="botao secundario" id="lic-vista">Ganhas e perdidas (' + encerradas.length + ')</button>') +
+      '<button class="botao" id="nova-lic">+ Nova licitação</button></div></div>' +
+      kpis + (verEncerradas ? tabelaFim : quadro);
+
+    main.querySelector('#lic-vista').addEventListener('click', () => {
+      estado.vista = verEncerradas ? 'andamento' : 'encerradas';
+      GAH.telas.licitacoes(main);
+    });
+    const busca = main.querySelector('#lic-busca');
+    if (busca) busca.addEventListener('input', () => {
+      estado.busca = busca.value;
+      const pos = busca.selectionStart;
+      GAH.telas.licitacoes(main);
+      const nova = main.querySelector('#lic-busca');
+      nova.focus();
+      nova.setSelectionRange(pos, pos);
+    });
+    const res = main.querySelector('#lic-resultado');
+    if (res) res.addEventListener('change', () => { estado.resultado = res.value; GAH.telas.licitacoes(main); });
 
     main.querySelector('#nova-lic').addEventListener('click', () => form(null));
     main.querySelectorAll('[data-lic]').forEach((b) => {

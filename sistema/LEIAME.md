@@ -87,7 +87,9 @@ link para criar uma senha nova.
   disputa das licitações e as despesas ainda não pagas no dia do vencimento (despesas avulsas, custos fixos,
   mensalidade do contador e guias da Contabilidade), que somem quando marcadas como pagas. Parcelas a receber
   e parcelas da compra das licenças não entram.
-- **Licitações**: editais em análise, propostas, disputas, ganhas e perdidas. Uma licitação
+- **Licitações**: a tela mostra só as em andamento (em análise, proposta enviada e em disputa).
+  Ganhas, perdidas e desistências ficam no botão "Ganhas e perdidas", numa lista da mais recente para a
+  mais antiga, com busca e filtro por resultado; clicando em uma, abre o cadastro dela. Uma licitação
   ganha vira contrato com um clique.
 - **Despesas**: todos os gastos da empresa num lugar só. Mostra o que foi gasto em cada mês (custos
   fixos, mensalidade do contador e despesas avulsas), com botão "Paguei" em cada item, uma tabela mês a
