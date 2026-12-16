@@ -1088,6 +1088,21 @@
     return contratos.filter((c) => calc.licencasEntregues(c, hoje, ren));
   };
 
+  /* Grava a situação automática dos contratos (veja calc.situacaoAutomatica). Só com o banco todo carregado,
+     para não encerrar um contrato antes de a renovação dele chegar. */
+  let atualizandoSituacao = null;
+  GAH.atualizarSituacaoContratos = function () {
+    if (atualizandoSituacao) return atualizandoSituacao;
+    if (D.erroBanco || !D.carregado()) return Promise.resolve();
+    const mudam = calc.situacaoAutomatica(D.lista('contratos'), calc.hoje());
+    if (!mudam.length) return Promise.resolve();
+    atualizandoSituacao = Promise.all(mudam.map((c) => D.salvar('contratos', c)))
+      .catch((e) => console.warn('Não foi possível atualizar a situação dos contratos', e))
+      .finally(() => { atualizandoSituacao = null; });
+    return atualizandoSituacao;
+  };
+  D.aoMudar(() => { if (usuarioAtual) setTimeout(GAH.atualizarSituacaoContratos, 0); });
+
   /* ---------- eventos automáticos (vencimentos, renovações, disputas) ---------- */
   GAH.eventosAutomaticos = function () {
     const ev = [];
@@ -1297,6 +1312,7 @@
       abrir.setAttribute('aria-expanded', 'false');
     });
     desenhar(false);
+    GAH.atualizarSituacaoContratos();
     if (GAH.google) GAH.google.aoEntrar();
   }
 

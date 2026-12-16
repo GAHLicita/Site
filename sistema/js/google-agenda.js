@@ -322,6 +322,7 @@
        lançamentos automáticos. Devolve { enviados, removidos, erros }. */
     async sincronizarPendentes() {
       if (!GAH.google.conectado()) throw new Error('Conecte o Google Agenda.');
+      if (GAH.atualizarSituacaoContratos) await GAH.atualizarSituacaoContratos(); // o dia pode ter virado com a tela aberta
       const hoje = calc.hoje();
       const fila = [];
       D.lista('agenda').forEach((x) => {

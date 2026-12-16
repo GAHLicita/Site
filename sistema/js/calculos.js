@@ -286,6 +286,21 @@
     return r;
   };
 
+  /* Situação automática: passado o dia do fim da vigência sem renovação, o contrato ativo vira "encerrado".
+     Se depois for lançada a renovação, ou a vigência for prorrogada, o que foi encerrado sozinho volta a "ativo".
+     Devolve só os contratos que mudam (cópias). */
+  C.situacaoAutomatica = function (contratos, hoje) {
+    hoje = hoje || C.hoje();
+    const ren = C.renovacoes(contratos, hoje);
+    const mudam = [];
+    for (const c of contratos || []) {
+      const venceu = !!c.vigenciaFim && c.vigenciaFim < hoje && !ren.porAnterior[c.id];
+      if (venceu && (c.status || 'ativo') === 'ativo') mudam.push(Object.assign({}, c, { status: 'encerrado', encerradoAuto: true }));
+      else if (!venceu && c.status === 'encerrado' && c.encerradoAuto) mudam.push(Object.assign({}, c, { status: 'ativo', encerradoAuto: false }));
+    }
+    return mudam;
+  };
+
   /* Licenças já entregues? Renovação: só depois do ok de entrega (veja C.renovacoes). Demais contratos:
      marcado como entregue, ou com data de entrega já chegada. Sem data de entrega = ainda não entregue
      (contrato fechado esperando o órgão pedir a entrega). */

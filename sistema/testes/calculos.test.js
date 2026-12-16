@@ -278,3 +278,15 @@ test('venda mensal: parcela de compra depois da última NF fica no mês em que s
   const m = calc.faturamentoMensal([mensal], [], 2027, '2027-06-20');
   assert.deepStrictEqual([m[3].compra, m[4].compra, m[5].compra, m[6].compra], [556.05, 556.05, 556.05, 556.05]);
 });
+
+test('situacaoAutomatica encerra o vencido sem renovação e reabre se ela aparecer', () => {
+  const base = { id: 'a', clienteId: 'x', produto: 'P', status: 'ativo', vigenciaInicio: '2025-01-02', vigenciaFim: '2026-01-01' };
+  const nova = { id: 'b', clienteId: 'x', produto: 'P', status: 'ativo', vigenciaInicio: '2026-01-02', vigenciaFim: '2027-01-01' };
+  assert.deepStrictEqual(calc.situacaoAutomatica([base], '2026-01-01'), []); // no dia do vencimento ainda não
+  const [fechado] = calc.situacaoAutomatica([base], '2026-01-02');
+  assert.strictEqual(fechado.status, 'encerrado');
+  assert.strictEqual(calc.situacaoAutomatica([base, nova], '2026-01-02').length, 0);
+  assert.strictEqual(calc.situacaoAutomatica([fechado, nova], '2026-01-10')[0].status, 'ativo');
+  assert.strictEqual(calc.situacaoAutomatica([Object.assign({}, fechado, { vigenciaFim: '2027-01-01' })], '2026-01-10')[0].status, 'ativo');
+  assert.deepStrictEqual(calc.situacaoAutomatica([Object.assign({}, base, { status: 'cancelado' })], '2026-02-01'), []);
+});
