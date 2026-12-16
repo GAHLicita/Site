@@ -147,7 +147,11 @@
 
   async function enviar(colecao, doc) {
     const item = paraSincronizar(colecao, doc);
-    if (!item) return apagar(doc); // licitação sem disputa futura: tira do Google, se estava lá
+    if (!item) { // licitação sem disputa futura: tira do Google, se estava lá, e encerra a pendência
+      await apagar(doc);
+      if (doc.googleEventId || doc.googlePendente) await D.salvar(colecao, Object.assign({}, D.obter(colecao, doc.id) || doc, { googleEventId: '', googlePendente: false }));
+      return;
+    }
     const corpo = JSON.stringify(evento(item));
     let ev = doc.googleEventId ? await api('/events/' + encodeURIComponent(doc.googleEventId), { method: 'PATCH', body: corpo }) : null;
     if (!ev) ev = await api('/events', { method: 'POST', body: corpo });
