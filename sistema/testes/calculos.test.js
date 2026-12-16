@@ -290,3 +290,20 @@ test('situacaoAutomatica encerra o vencido sem renovação e reabre se ela apare
   assert.strictEqual(calc.situacaoAutomatica([Object.assign({}, fechado, { vigenciaFim: '2027-01-01' })], '2026-01-10')[0].status, 'ativo');
   assert.deepStrictEqual(calc.situacaoAutomatica([Object.assign({}, base, { status: 'cancelado' })], '2026-02-01'), []);
 });
+
+test('imposto de cada NF: parcela com % própria; em branco usa o % do contrato', () => {
+  const c = { id: 'n', venda: { aliquotaNF: 10, parcelas: [
+    { valor: 1000, nf: '1', emissao: '2026-07-05' },
+    { valor: 1000, nf: '2', emissao: '2026-08-05', aliquotaNF: 6 },
+    { valor: 1000, nf: '3', emissao: '2026-09-05', aliquotaNF: '' },
+    { valor: 1000, emissao: '2026-10-05', aliquotaNF: 0 }
+  ] }, compra: { parcelas: [{ valor: 1000, vencimento: '2026-07-01' }] } };
+  assert.strictEqual(calc.aliquotaDaNF(c, c.venda.parcelas[2]), 10);
+  const s = calc.resumoContrato(c, '2026-12-01');
+  assert.strictEqual(s.impostoNF, 260); // 100 + 60 + 100 + 0
+  assert.strictEqual(s.lucro, 4000 - 1000 - 260);
+  assert.strictEqual(calc.impostoNF(c, new Set(), '2026-12-01', '2026-09').total, 260);
+  assert.strictEqual(calc.impostoNF(c, new Set(), '2026-12-01', '2026-09').pago, 260);
+  const m = calc.faturamentoMensal([c], [], 2026, '2026-12-01', '2026-09');
+  assert.deepStrictEqual([m[6].impostos, m[7].impostos, m[8].impostos, m[9].impostos], [100, 60, 100, 0]);
+});

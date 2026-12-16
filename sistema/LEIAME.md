@@ -160,7 +160,10 @@ link para criar uma senha nova.
   conta apenas os contratos já entregues (situação atual), com as parcelas a receber e a pagar em aberto
   deles. A escolha vale nas duas telas enquanto você estiver no sistema; a cada novo acesso (login) tudo volta para "Total".
 
-- **Imposto da NF** = valor de venda × % da NF.
+- **Imposto da NF** = soma do imposto de cada NF (cada parcela de venda é uma NF). Cada NF usa o % da NF do
+  contrato, a não ser que tenha o próprio %: no faturamento mensal o imposto muda de mês a mês, então em
+  "Editar valores, datas e NFs" das parcelas a receber há a coluna **Imposto NF (%)**. Em branco = usa o % do
+  contrato. O % de cada NF vale para o lucro, o mês a mês do Início, a coluna Imposto de Contratos e o Relatório.
 - **Imposto na compra** = valor de compra × % informado (IOF, câmbio etc.).
 - **Lucro do contrato** = venda − compra − imposto da NF − imposto da compra.
 - **Lucro líquido da empresa** = soma dos lucros dos contratos − despesas − custos fixos −

@@ -82,12 +82,20 @@
     };
   }
 
+  /* Imposto de cada NF. Cada parcela de venda é uma NF e pode ter o próprio % (aliquotaNF da parcela), porque no
+     faturamento mensal o imposto muda de mês a mês. Parcela sem % própria usa o % do contrato (venda.aliquotaNF). */
+  C.aliquotaDaNF = (c, p) => (p && p.aliquotaNF !== undefined && p.aliquotaNF !== null && p.aliquotaNF !== '' ? num(p.aliquotaNF) : num(c && c.venda && c.venda.aliquotaNF));
+  C.impostoDaParcela = (c, p) => (num(p && p.valor) * C.aliquotaDaNF(c, p)) / 100;
+
   /* Resumo completo de um contrato: quanto vale, quanto entrou, quanto falta, lucro. */
   C.resumoContrato = function (c, hoje) {
     hoje = hoje || C.hoje();
     const venda = ladoContrato(c.venda, hoje);
     const compra = ladoContrato(c.compra, hoje);
-    const impostoNF = centavos((venda.total * num(c.venda && c.venda.aliquotaNF)) / 100);
+    const parcelasVenda = (c.venda && c.venda.parcelas) || [];
+    const impostoNF = parcelasVenda.length
+      ? centavos(parcelasVenda.reduce((t, p) => t + C.impostoDaParcela(c, p), 0))
+      : centavos((venda.total * num(c.venda && c.venda.aliquotaNF)) / 100);
     const impostoCompra = centavos((compra.total * num(c.compra && c.compra.aliquotaCompra)) / 100);
     const lucro = centavos(venda.total - compra.total - impostoNF - impostoCompra);
     const diasFim = c.vigenciaFim ? C.diasEntre(hoje, c.vigenciaFim) : null;
@@ -185,13 +193,12 @@
      mês do cartão da Contabilidade em que a guia está. */
   C.competenciaDaDas = (guia, mesDoCartao) => (guia && guia.vencimento ? C.mesDe(C.addMeses(guia.vencimento, -1)) : mesDoCartao || '');
 
-  /* Imposto da NF de um contrato (venda × % da NF), separando o já pago: a NF emitida cujo mês já tem a DAS
+  /* Imposto da NF de um contrato (cada parcela × % da sua NF), separando o já pago: a NF emitida cujo mês já tem a DAS
      paga (mesesDasPagos: Set de AAAA-MM de competência). NF ainda não emitida, ou mês sem DAS paga, fica a pagar. */
   C.impostoNF = function (c, mesesDasPagos, hoje, corte) {
-    const aliq = num(c.venda && c.venda.aliquotaNF) / 100;
     let total = 0, pago = 0;
     for (const p of (c.venda && c.venda.parcelas) || []) {
-      const v = num(p.valor) * aliq;
+      const v = C.impostoDaParcela(c, p);
       total += v;
       // pago: NF emitida cujo mês está até o corte (impostosPagosAte) ou já tem a DAS paga
       const mes = C.mesDaNF(p, hoje, corte);
@@ -213,7 +220,6 @@
     // detalhe de cada mês: quanto de cada contrato entrou nele (venda, compra e impostos)
     const doContrato = (m, c) => (m.porContrato[c.id] = m.porContrato[c.id] || { contratoId: c.id, venda: 0, compra: 0, impostos: 0 });
     for (const c of contratos.filter(valido)) {
-      const aliqNF = num(c.venda && c.venda.aliquotaNF) / 100;
       const aliqCompra = num(c.compra && c.compra.aliquotaCompra) / 100;
       const parcelasVenda = (c.venda && c.venda.parcelas) || [];
       for (const p of parcelasVenda) {
@@ -221,10 +227,11 @@
         const i = idx(C.mesDaNF(p, hoje, corte));
         if (i < 0) continue;
         meses[i].venda += num(p.valor);
-        meses[i].impostos += num(p.valor) * aliqNF;
+        const imposto = C.impostoDaParcela(c, p);
+        meses[i].impostos += imposto;
         const k = doContrato(meses[i], c);
         k.venda += num(p.valor);
-        k.impostos += num(p.valor) * aliqNF;
+        k.impostos += imposto;
       }
       // venda integral (uma NF): parcela de compra que vence depois do mês da NF é abatida nele
       const ultimaNF = parcelasVenda.length === 1 ? C.mesDaNF(parcelasVenda[0], hoje, corte) : '';

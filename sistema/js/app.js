@@ -60,11 +60,11 @@
   }
 
   /* Janela modal. Retorna { el, fechar }. */
-  function janela({ titulo, corpo, rodape, estreita, aoFechar, iconeTitulo }) {
+  function janela({ titulo, corpo, rodape, estreita, larga, aoFechar, iconeTitulo }) {
     const fundo = document.createElement('div');
     fundo.className = 'fundo-janela';
     fundo.innerHTML =
-      '<div class="janela' + (estreita ? ' estreita' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(titulo) + '">' +
+      '<div class="janela' + (estreita ? ' estreita' : '') + (larga ? ' larga' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(titulo) + '">' +
       '<div class="janela-cab"><h2' + (iconeTitulo ? ' class="titulo-com-logo">' + iconeTitulo + '<span>' + esc(titulo) + '</span>' : '>' + esc(titulo)) + '</h2><button type="button" class="fechar" aria-label="Fechar">×</button></div>' +
       '<div class="janela-corpo">' + corpo + '</div>' +
       (rodape ? '<div class="janela-rodape">' + rodape + '</div>' : '') +
@@ -265,7 +265,7 @@
     const novas = calc.gerarParcelas(total, n, primeiro);
     (antigas || []).forEach((a, i) => {
       if (!novas[i]) return;
-      ['pago', 'dataPagamento', 'nf', 'emissao', 'nfEnviada'].forEach((k) => {
+      ['pago', 'dataPagamento', 'nf', 'emissao', 'nfEnviada', 'aliquotaNF'].forEach((k) => {
         if (a[k] !== undefined) novas[i][k] = a[k];
       });
     });
@@ -505,7 +505,7 @@
       '<div class="campo"><label for="v-valor" id="v-valor-rotulo">Valor de venda</label><input id="v-valor" type="number" step="0.01" min="0" value="' + esc(valorVendaCampo) + '"></div>' +
       '<div class="campo" id="v-qtd-campo"><label for="v-qtd" id="v-qtd-rotulo">Nº de parcelas</label><input id="v-qtd" type="number" min="1" max="120" value="' + esc(qtdV) + '"></div>' +
       '<div class="campo"><label for="v-venc">1º vencimento</label><input id="v-venc" type="date" value="' + esc(v.primeiroVencimento || (v.parcelas && v.parcelas[0] && v.parcelas[0].vencimento) || '') + '"></div>' +
-      '<div class="campo"><label for="v-aliq">Imposto da NF (%)</label><input id="v-aliq" type="number" step="0.01" min="0" value="' + esc(v.aliquotaNF) + '"></div>' +
+      '<div class="campo"><label for="v-aliq">Imposto da NF (%)</label><input id="v-aliq" type="number" step="0.01" min="0" value="' + esc(v.aliquotaNF) + '"><span class="ajuda">Vale para todas as NFs. Se o imposto de uma NF for diferente, ajuste em "Editar valores, datas e NFs" nas parcelas a receber.</span></div>' +
       // faturamento da NF: uma NF por parcela (integral = uma NF; mensal = uma NF por mês), com lembrete na Agenda
       '<div class="campo"><label for="v-fat" id="v-fat-rotulo">Data do faturamento (emitir a NF)</label><input id="v-fat" type="date" value="' + esc(v.primeiroFaturamento || ((v.parcelas || [])[0] || {}).faturamento || '') + '"><span class="ajuda" id="v-fat-ajuda"></span></div>' +
       '<div class="campo" id="v-nf-campo"><label for="v-nf-num">Nº da NF</label><input id="v-nf-num" value="' + esc(((v.parcelas || [])[0] || {}).nf) + '"></div>' +
@@ -797,27 +797,31 @@
       '<td><input class="mini" data-k="valor" type="number" step="0.01" value="' + esc(p.valor) + '" aria-label="Valor"></td>' +
       '<td><input class="mini" data-k="vencimento" type="date" value="' + esc(p.vencimento) + '" aria-label="Vencimento"></td>' +
       (ehVenda
-        ? '<td><input class="mini" data-k="faturamento" type="date" value="' + esc(p.faturamento) + '" aria-label="Data do faturamento"></td><td><input class="mini" data-k="emissao" type="date" value="' + esc(p.emissao) + '" aria-label="Emissão da NF"></td><td><input class="mini" data-k="nf" value="' + esc(p.nf) + '" style="min-width:60px" aria-label="Nº NF"></td><td><input data-k="nfEnviada" type="checkbox"' + (p.nfEnviada ? ' checked' : '') + ' aria-label="NF enviada"></td>'
+        ? '<td><input class="mini" data-k="faturamento" type="date" value="' + esc(p.faturamento) + '" aria-label="Data do faturamento"></td><td><input class="mini" data-k="emissao" type="date" value="' + esc(p.emissao) + '" aria-label="Emissão da NF"></td><td><input class="mini" data-k="nf" value="' + esc(p.nf) + '" style="min-width:60px" aria-label="Nº NF"></td><td><input data-k="nfEnviada" type="checkbox"' + (p.nfEnviada ? ' checked' : '') + ' aria-label="NF enviada"></td>' +
+          '<td><input class="mini" data-k="aliquotaNF" type="number" step="0.01" min="0" style="width:72px" value="' + esc(p.aliquotaNF === undefined || p.aliquotaNF === null ? '' : p.aliquotaNF) + '" placeholder="' + esc(calc.num(contrato.venda && contrato.venda.aliquotaNF).toLocaleString('pt-BR')) + '" aria-label="Imposto da NF (%)"><span class="texto-suave" data-imposto-rs style="display:block;font-size:.75rem"></span></td>'
         : '') +
       '<td><input data-k="pago" type="checkbox"' + (p.pago ? ' checked' : '') + ' aria-label="Pago"></td>' +
       '<td><input class="mini" data-k="dataPagamento" type="date" value="' + esc(p.dataPagamento) + '" aria-label="Data do pagamento"></td>' +
       '<td><button type="button" class="link-botao" data-remover>remover</button></td></tr>';
     const corpo =
       '<p class="texto-suave" style="margin:0">' + esc(nomeCliente(contrato.clienteId)) + ' · ' + esc(contrato.produto) + '</p>' +
-      '<div class="tabela-rolagem"><table class="tabela"><thead><tr><th>#</th>' + (porLicenca ? '<th>Licença</th>' : '') + '<th>Valor</th><th>Vencimento</th>' +
-      (ehVenda ? '<th>Faturamento</th><th>Emissão NF</th><th>Nº NF</th><th>NF enviada</th>' : '') +
+      '<div class="tabela-rolagem"><table class="tabela tabela-parcelas"><thead><tr><th>#</th>' + (porLicenca ? '<th>Licença</th>' : '') + '<th>Valor</th><th>Vencimento</th>' +
+      (ehVenda ? '<th>Faturamento</th><th>Emissão NF</th><th>Nº NF</th><th>NF enviada</th><th title="Em branco: usa o % do contrato">Imposto NF (%)</th>' : '') +
       '<th>' + (ehVenda ? 'Recebido' : 'Pago') + '</th><th>Data</th><th></th></tr></thead><tbody id="corpo-parcelas">' +
       parcelas.map(linha).join('') +
       '</tbody></table></div>' +
+      (ehVenda ? '<p class="texto-suave" style="margin:0;font-size:.85rem">Imposto NF: deixe em branco para usar o % do contrato (' + esc(calc.num(contrato.venda && contrato.venda.aliquotaNF).toLocaleString('pt-BR')) + '%). Preencha só nas NFs em que o imposto foi diferente.</p>' : '') +
       '<div><button type="button" class="botao secundario pequeno" id="add-parcela">+ Adicionar parcela</button></div>' +
       '<div class="previa" id="soma-parcelas"></div>';
     const rodape = '<div class="dir"><button type="button" class="botao secundario" data-cancelar>Cancelar</button><button type="button" class="botao" id="salvar-parcelas">Salvar parcelas</button></div>';
-    const j = janela({ titulo: ehVenda ? 'Parcelas a receber do órgão' : 'Parcelas da compra', corpo, rodape });
+    const j = janela({ titulo: ehVenda ? 'Parcelas a receber do órgão' : 'Parcelas da compra', corpo, rodape, larga: ehVenda });
     const tbody = j.el.querySelector('#corpo-parcelas');
     const ler = () =>
       [...tbody.querySelectorAll('tr')].map((tr, i) => {
         const p = { num: i + 1 };
         tr.querySelectorAll('[data-k]').forEach((inp) => {
+          // imposto da NF em branco = usa o % do contrato (não vira 0)
+          if (inp.dataset.k === 'aliquotaNF') { if (inp.value.trim() !== '') p.aliquotaNF = Number(inp.value) || 0; return; }
           p[inp.dataset.k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? Number(inp.value) || 0 : inp.value;
         });
         return p;
@@ -826,8 +830,16 @@
       const ps = ler();
       const total = ps.reduce((s, p) => s + p.valor, 0);
       const pagas = ps.filter((p) => p.pago).reduce((s, p) => s + p.valor, 0);
+      let impostoTotal = 0;
+      if (ehVenda) [...tbody.querySelectorAll('tr')].forEach((tr, i) => {
+        const v = calc.impostoDaParcela(contrato, ps[i]);
+        impostoTotal += v;
+        const el = tr.querySelector('[data-imposto-rs]');
+        if (el) el.textContent = moeda(v);
+      });
       j.el.querySelector('#soma-parcelas').innerHTML =
-        '<span>Total: <b>' + moeda(total) + '</b></span><span>' + (ehVenda ? 'Recebido' : 'Pago') + ': <b>' + moeda(pagas) + '</b></span><span>Em aberto: <b>' + moeda(total - pagas) + '</b></span>';
+        '<span>Total: <b>' + moeda(total) + '</b></span><span>' + (ehVenda ? 'Recebido' : 'Pago') + ': <b>' + moeda(pagas) + '</b></span><span>Em aberto: <b>' + moeda(total - pagas) + '</b></span>' +
+        (ehVenda ? '<span>Imposto das NFs: <b>' + moeda(impostoTotal) + '</b></span>' : '');
     };
     somar();
     tbody.addEventListener('input', somar);
@@ -937,7 +949,8 @@
             (porLicenca ? '<div class="texto-suave" style="font-size:.78rem">' + esc(GAH.nomesLicencasDaParcela(c, p)) + '</div>' : '') +
             (ehVenda && !p.nfEnviada && p.faturamento ? '<div class="texto-suave" style="font-size:.78rem">faturar em ' + dataBR(p.faturamento).slice(0, 5) + '</div>' : '') + '</td>' +
             (ehVenda
-              ? '<td><label class="parcela-check" title="NF emitida e enviada ao órgão"><input type="checkbox" data-nf-enviada="' + esc(c.id) + '|' + i + '"' + (p.nfEnviada ? ' checked' : '') + ' aria-label="NF enviada">' + (p.nf ? ' ' + esc(p.nf) : '') + '</label></td>'
+              ? '<td><label class="parcela-check" title="NF emitida e enviada ao órgão"><input type="checkbox" data-nf-enviada="' + esc(c.id) + '|' + i + '"' + (p.nfEnviada ? ' checked' : '') + ' aria-label="NF enviada">' + (p.nf ? ' ' + esc(p.nf) : '') + '</label>' +
+                (p.aliquotaNF !== undefined && p.aliquotaNF !== null && p.aliquotaNF !== '' ? '<div class="texto-suave" style="font-size:.78rem" title="Imposto desta NF">imposto ' + calc.num(p.aliquotaNF).toLocaleString('pt-BR') + '%</div>' : '') + '</td>'
               : '') +
             '<td class="valor">' + moeda(p.valor) + '</td>' +
             '<td><label class="parcela-check"><input type="checkbox" data-parcela="' + esc(c.id) + '|' + lado + '|' + i + '"' + (p.pago ? ' checked' : '') + '> ' + (p.pago ? (p.dataPagamento ? dataBR(p.dataPagamento).slice(0, 6) + p.dataPagamento.slice(2, 4) : 'sim') : 'aberta') + '</label></td></tr>'
@@ -990,7 +1003,7 @@
         : '') +
       '<details data-chave="' + esc(c.id) + '-compra"><summary>Ver parcelas</summary>' + tabelaParcelas(c, 'compra') + '<p style="margin:8px 0 0"><button type="button" class="link-botao" data-editar-parcelas="' + esc(c.id) + '|compra">Editar valores e datas</button></p></details>' +
       '</section></div>' +
-      '<div class="resultado"><span>Imposto NF (' + (calc.num(c.venda && c.venda.aliquotaNF)).toLocaleString('pt-BR') + '%): <b>' + moeda(s.impostoNF) + '</b></span>' +
+      '<div class="resultado"><span>Imposto NF (' + (((c.venda && c.venda.parcelas) || []).some((p) => calc.aliquotaDaNF(c, p) !== calc.num(c.venda.aliquotaNF)) ? '% de cada NF' : calc.num(c.venda && c.venda.aliquotaNF).toLocaleString('pt-BR') + '%') + '): <b>' + moeda(s.impostoNF) + '</b></span>' +
       (s.impostoCompra ? '<span>Imposto compra (' + calc.num(c.compra.aliquotaCompra).toLocaleString('pt-BR') + '%): <b>' + moeda(s.impostoCompra) + '</b></span>' : '') +
       '<span>Lucro: <b class="' + (s.lucro >= 0 ? 'positivo' : 'negativo') + '">' + moeda(s.lucro) + '</b> (' + pct(s.margem) + ')</span>' +
       (c.observacoes ? '<span style="flex-basis:100%">Obs.: ' + esc(c.observacoes) + '</span>' : '') +
