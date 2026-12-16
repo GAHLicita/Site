@@ -146,7 +146,16 @@
     return null;
   }
 
-  async function enviar(colecao, doc) {
+  // Um envio de cada vez por compromisso/licitação: dois ao mesmo tempo criavam dois eventos iguais no Google.
+  const filas = {};
+  function enviar(colecao, doc) {
+    const chave = colecao + '/' + doc.id;
+    const vez = (filas[chave] || Promise.resolve()).catch(() => {}).then(() => enviarAgora(colecao, D.obter(colecao, doc.id) || doc));
+    filas[chave] = vez;
+    return vez;
+  }
+
+  async function enviarAgora(colecao, doc) {
     const item = paraSincronizar(colecao, doc);
     if (!item) { // licitação sem disputa futura: tira do Google, se estava lá, e encerra a pendência
       await apagar(doc);
@@ -161,6 +170,45 @@
 
   async function apagar(doc) {
     if (doc.googleEventId) await api('/events/' + encodeURIComponent(doc.googleEventId), { method: 'DELETE' }).catch((e) => { if (!/404|410/.test(e.message)) throw e; });
+  }
+
+  /* Cópias: o sistema guarda um evento por compromisso/licitação. Os outros do mesmo registro são apagados
+     do Google. Se o registro ficou sem evento guardado, reaproveita um dos que já existem em vez de criar outro. */
+  async function limparCopias() {
+    if (D.erroBanco || !D.carregado()) return { removidos: 0, erros: [] };
+    const grupos = new Map();
+    let pagina = '';
+    do {
+      const q = new URLSearchParams({ timeMin: INICIO_AUTO + 'T00:00:00-03:00', singleEvents: 'true', maxResults: '2500' });
+      if (pagina) q.set('pageToken', pagina);
+      const r = await api('/events?' + q.toString());
+      for (const ev of (r && r.items) || []) {
+        const priv = (ev.extendedProperties && ev.extendedProperties.private) || {};
+        if (!priv.gahId || ev.status === 'cancelled') continue;
+        const chave = priv.gahColecao + '/' + priv.gahId;
+        if (!grupos.has(chave)) grupos.set(chave, { colecao: priv.gahColecao, id: priv.gahId, eventos: [] });
+        grupos.get(chave).eventos.push(ev);
+      }
+      pagina = r && r.nextPageToken;
+    } while (pagina);
+    const res = { removidos: 0, erros: [] };
+    for (const [chave, g] of grupos) {
+      await (filas[chave] || Promise.resolve()).catch(() => {}); // espera um envio em andamento
+      const doc = D.obter(g.colecao, g.id);
+      if (!doc) continue;
+      let guardado = doc.googleEventId;
+      if (!g.eventos.some((ev) => ev.id === guardado)) {
+        if (!paraSincronizar(g.colecao, doc)) continue;
+        guardado = g.eventos[0].id;
+        // sem googleVersao: o envio logo a seguir atualiza o evento com os dados do sistema
+        await D.salvar(g.colecao, Object.assign({}, doc, { googleEventId: guardado, googlePendente: true }));
+      }
+      for (const ev of g.eventos) {
+        if (ev.id === guardado) continue;
+        try { await api('/events/' + encodeURIComponent(ev.id), { method: 'DELETE' }); res.removidos++; } catch (e) { if (e.semToken) throw e; res.erros.push(e.message); }
+      }
+    }
+    return res;
   }
 
   /* ---------- lançamentos automáticos: vencimentos, fins de vigência e custos ---------- */
@@ -324,6 +372,7 @@
       if (!GAH.google.conectado()) throw new Error('Conecte o Google Agenda.');
       if (GAH.atualizarSituacaoContratos) await GAH.atualizarSituacaoContratos(); // o dia pode ter virado com a tela aberta
       const hoje = calc.hoje();
+      const copias = await limparCopias();
       const fila = [];
       D.lista('agenda').forEach((x) => {
         const desatualizado = x.googleEventId && (x.googleVersao || 1) < VERSAO_EVENTO && x.data >= hoje;
@@ -333,7 +382,7 @@
         const desatualizado = x.googleEventId && (x.googleVersao || 1) < VERSAO_EVENTO && paraSincronizar('licitacoes', x) && x.dataDisputa >= hoje;
         if (x.googlePendente || desatualizado || (!x.googleEventId && paraSincronizar('licitacoes', x) && x.dataDisputa >= hoje)) fila.push(['licitacoes', x]);
       });
-      const r = { enviados: 0, removidos: 0, erros: [] };
+      const r = { enviados: 0, removidos: 0, erros: copias.erros };
       for (const [c, doc] of fila) {
         try { await enviar(c, doc); r.enviados++; } catch (e) {
           if (e.semToken) throw e;
@@ -343,7 +392,7 @@
       }
       const a = await sincronizarAutomaticos();
       r.enviados += a.enviados;
-      r.removidos = a.removidos;
+      r.removidos = a.removidos + copias.removidos;
       r.erros.push(...a.erros);
       Object.keys(cache).forEach((k) => delete cache[k]);
       return r;
@@ -364,6 +413,7 @@
         if (priv.gahId) {
           const doc = D.obter(priv.gahColecao, priv.gahId);
           if (!doc) continue;
+          if (ev.id !== doc.googleEventId) continue; // cópia: não muda nem apaga o registro do sistema
           if (ev.status === 'cancelled') {
             if (priv.gahColecao === 'agenda') await D.excluir('agenda', doc.id);
             else await D.salvar('licitacoes', Object.assign({}, doc, { googleEventId: '' }));
