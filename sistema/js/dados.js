@@ -52,7 +52,9 @@
     fb = { auth, db: fs.getFirestore(app), fs, authMod };
   }
 
+  const recebidas = new Set(); // coleções que já chegaram do banco
   function assinarColecoes() {
+    recebidas.clear();
     const { fs, db } = fb;
     let pendentes = COLECOES.length;
     GAH.dados.erroBanco = '';
@@ -70,6 +72,7 @@
           fs.collection(db, nome),
           (snap) => {
             cache[nome] = snap.docs.map((d) => Object.assign({}, d.data(), { id: d.id }));
+            recebidas.add(nome);
             if (pendentes > 0 && --pendentes === 0) resolve();
             avisar();
           },
@@ -91,6 +94,7 @@
   GAH.dados = {
     modoDemo,
     novoId,
+    carregado: () => modoDemo() || recebidas.size === COLECOES.length,
 
     async iniciar() {
       if (modoDemo()) return;

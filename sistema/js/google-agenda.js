@@ -1,7 +1,8 @@
 /* Sincronização com o Google Agenda (conta contato@gahlicita.com.br), nos dois sentidos.
    - Sistema → Google: compromissos da Agenda e datas de disputa das Licitações viram eventos no Google.
-     Os fins de vigência e as despesas a pagar (avulsas, custos fixos, contador e guias) também vão, do dia de
-     hoje em diante, sem alarme, e somem do Google quando forem pagas. Parcelas a receber e parcelas da compra
+     As NFs a emitir, os fins de vigência e as despesas a pagar (avulsas, custos fixos, contador e guias) também vão,
+     do dia de hoje em diante, sem alarme, e somem do Google quando resolvidos, mesmo com a data já passada
+     (o que continua pendente e atrasado fica). Parcelas a receber e parcelas da compra
      das licenças não vão. Disputas avisam 15 minutos antes do horário.
    - Google → Sistema: os eventos do Google aparecem no calendário do sistema; se um evento criado pelo
      sistema for alterado ou apagado no Google, o compromisso do sistema acompanha.
@@ -185,6 +186,7 @@
   const semAlarme = (ev) => !!ev.reminders && ev.reminders.useDefault === false && !(ev.reminders.overrides || []).length;
   const assinatura = (ev) => [ev.summary, ev.description, ev.start && ev.start.date, ev.colorId, semAlarme(ev)].join('|');
 
+  const INICIO_AUTO = '2025-01-01'; // antes disso não há lançamentos do sistema no Google
   async function listarAutomaticos(desde) {
     const itens = [];
     let pagina = '';
@@ -205,15 +207,16 @@
       const hoje = calc.hoje();
       const desejados = new Map();
       GAH.eventosAutomaticos().forEach((e) => {
-        if (e.chave && COR_AUTO[e.tipo] && e.data >= hoje) desejados.set(idAuto(e.chave), eventoAuto(e));
+        if (e.chave && COR_AUTO[e.tipo]) desejados.set(idAuto(e.chave), eventoAuto(e));
       });
       // sem os dados carregados (banco fora do ar), não mexe no Google para não apagar nada por engano
-      if (D.erroBanco || !D.lista('contratos').length) return { enviados: 0, removidos: 0, erros: [] };
-      const existentes = new Map((await listarAutomaticos(hoje)).map((ev) => [ev.id, ev]));
+      if (D.erroBanco || !D.carregado() || !D.lista('contratos').length) return { enviados: 0, removidos: 0, erros: [] };
+      const existentes = new Map((await listarAutomaticos(INICIO_AUTO)).map((ev) => [ev.id, ev]));
       const r = { enviados: 0, removidos: 0, erros: [] };
       for (const [id, ev] of desejados) {
         const atual = existentes.get(id);
         if (atual && assinatura(atual) === assinatura(ev)) continue;
+        if (!atual && ev.start.date < hoje) continue; // atrasado que nunca foi para o Google: não cria
         try {
           if (atual) await api('/events/' + id, { method: 'PUT', body: JSON.stringify(ev) });
           else {
@@ -226,9 +229,9 @@
           r.enviados++;
         } catch (e) { if (e.semToken) throw e; r.erros.push(e.message); }
       }
-      // pago, cancelado ou com outra data: sai do Google (o que já passou fica como histórico)
+      // resolvido (pago, NF enviada, licenças entregues) ou cancelado: sai do Google, de qualquer data
       for (const [id, ev] of existentes) {
-        if (desejados.has(id) || ev.status === 'cancelled' || (ev.start && ev.start.date < hoje)) continue;
+        if (desejados.has(id) || ev.status === 'cancelled') continue;
         try { await api('/events/' + id, { method: 'DELETE' }); r.removidos++; } catch (e) { if (e.semToken) throw e; r.erros.push(e.message); }
       }
       return r;
