@@ -97,6 +97,11 @@
         if (filtro.meio) doCartao = doCartao.filter((p) => (filtro.meio === 'sem' ? !p.meio : p.meio === filtro.meio));
         if (filtro.cartao) doCartao = doCartao.filter((p) => p.chave === filtro.cartao);
         if ((filtro.meio || filtro.cartao) && !doCartao.length) return false;
+        // quanto falta pagar só nessa forma de pagamento (ou nesse cartão)
+        x.aPagarFiltro = filtro.meio || filtro.cartao ? calc.centavos(doCartao.filter((p) => !p.pago).reduce((t, p) => t + calc.num(p.valor), 0)) : null;
+        // "Com compra a pagar" + forma de pagamento: só se faltar pagar algo nessa forma (não vale o que falta no cartão
+        // quando o filtro é dinheiro, e vice-versa)
+        if (filtro.vigencia === 'pagar' && x.aPagarFiltro !== null && x.aPagarFiltro <= 0) return false;
         if (filtro.compra === 'avista' && doCartao.length !== 1) return false;
         if (filtro.compra === 'parcelado' && doCartao.length < 2) return false;
         return true;
@@ -110,6 +115,9 @@
       return '<span class="selo ' + (n < 0 ? 'critico' : 'alerta') + '">' + (n < 0 ? 'Entrega atrasada' : n === 0 ? 'Entregar hoje' : 'Entregar em ' + n + ' dias') + '</span>';
     };
     const somaImposto = linhas.reduce((t, x) => ({ total: t.total + x.imposto.total, aPagar: t.aPagar + x.imposto.aPagar }), { total: 0, aPagar: 0 });
+    // texto curto da forma de pagamento filtrada, para a coluna A pagar
+    const rotuloMeio = () => (filtro.cartao ? 'neste cartão' : { real: 'em real', dolar: 'em dólar', cartao: 'no cartão', sem: 'sem forma informada' }[filtro.meio] || '');
+    const somaFiltro = linhas.reduce((t, x) => t + (x.aPagarFiltro || 0), 0);
     const soma = linhas.reduce((t, { s }) => ({ venda: t.venda + s.venda, recebido: t.recebido + s.recebido, aReceber: t.aReceber + s.aReceber, aPagar: t.aPagar + s.aPagar, lucro: t.lucro + s.lucro }), { venda: 0, recebido: 0, aReceber: 0, aPagar: 0, lucro: 0 });
 
     main.innerHTML =
@@ -145,11 +153,12 @@
             '<td class="valor">' + moeda(s.venda) + '</td><td class="valor">' + moeda(s.recebido) + '</td>' +
             '<td class="valor">' + moeda(s.aReceber) + (s.parcelasAtrasadas ? '<span class="sub negativo">' + s.parcelasAtrasadas + ' atrasada(s)</span>' : '') + '</td>' +
             '<td class="valor">' + moeda(x.imposto.total) + (x.imposto.aPagar > 0 ? '<span class="sub' + (x.imposto.pago ? '' : ' negativo') + '">a pagar ' + moeda(x.imposto.aPagar) + '</span>' : x.imposto.total ? '<span class="sub positivo">pago</span>' : '') + '</td>' +
-            '<td class="valor">' + moeda(s.aPagar) + (s.parcelasPagar ? '<span class="sub">' + s.parcelasPagar + ' parcela(s)</span>' : '') + '</td>' +
+            '<td class="valor">' + moeda(s.aPagar) + (s.parcelasPagar ? '<span class="sub">' + s.parcelasPagar + ' parcela(s)</span>' : '') +
+              (x.aPagarFiltro !== null && x.aPagarFiltro !== s.aPagar ? '<span class="sub" title="Quanto falta pagar só na forma de pagamento filtrada"><b>' + moeda(x.aPagarFiltro) + '</b> ' + esc(rotuloMeio()) + '</span>' : '') + '</td>' +
             '<td class="valor ' + (s.lucro < 0 ? 'negativo' : '') + '">' + moeda(s.lucro) + '</td>' +
             '<td>' + selo(x) + '</td></tr>';
           }).join('') +
-          '</tbody><tfoot><tr><td colspan="2">' + linhas.length + ' contrato(s)</td><td></td><td class="valor">' + moeda(soma.venda) + '</td><td class="valor">' + moeda(soma.recebido) + '</td><td class="valor">' + moeda(soma.aReceber) + '</td><td class="valor">' + moeda(somaImposto.total) + (somaImposto.aPagar ? '<span class="sub">a pagar ' + moeda(somaImposto.aPagar) + '</span>' : '') + '</td><td class="valor">' + moeda(soma.aPagar) + '</td><td class="valor">' + moeda(soma.lucro) + '</td><td></td></tr></tfoot></table></div>'
+          '</tbody><tfoot><tr><td colspan="2">' + linhas.length + ' contrato(s)</td><td></td><td class="valor">' + moeda(soma.venda) + '</td><td class="valor">' + moeda(soma.recebido) + '</td><td class="valor">' + moeda(soma.aReceber) + '</td><td class="valor">' + moeda(somaImposto.total) + (somaImposto.aPagar ? '<span class="sub">a pagar ' + moeda(somaImposto.aPagar) + '</span>' : '') + '</td><td class="valor">' + moeda(soma.aPagar) + (filtro.meio || filtro.cartao ? (calc.centavos(somaFiltro) !== calc.centavos(soma.aPagar) ? '<span class="sub"><b>' + moeda(somaFiltro) + '</b> ' + esc(rotuloMeio()) + '</span>' : '') : '') + '</td><td class="valor">' + moeda(soma.lucro) + '</td><td></td></tr></tfoot></table></div>'
         : '<div class="vazio"><strong>' + (todos.length ? 'Nenhum contrato com esses filtros' : 'Nenhum contrato cadastrado') + '</strong>' + (todos.length ? 'Mude a busca ou os filtros.' : 'Cadastre primeiro o órgão em Clientes e depois o contrato.') + '</div>') +
       '</section>' +
       painelCartao(linhas, cartoes, hoje);

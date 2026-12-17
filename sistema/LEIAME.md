@@ -121,6 +121,9 @@ link para criar uma senha nova.
   (real, dólar, cartão de crédito, não informada) e "Cartão da compra" (só aparece com Cartão de crédito) se
   combinam com os demais (ex.: recebimento integral + compra parcelada + cartão X). Com um cartão escolhido, aparece
   o quadro "Parcelas no cartão", fatura a fatura, com órgão, licença, parcela, valor e situação de cada uma.
+  "Com compra a pagar" junto com uma forma de pagamento (ou um cartão) mostra só os contratos que ainda têm algo a
+  pagar **nessa forma**: um contrato com a licença em dinheiro já quitada e outra ainda em aberto no cartão não
+  aparece no filtro de dinheiro. Na coluna A pagar aparece também quanto falta só na forma filtrada.
 - **Qual cartão**: em custos fixos e despesas avulsas, escolha a forma de pagamento; com "Cartão de crédito",
   informe banco, bandeira e os 4 últimos dígitos (ou escolha em "Cartão já usado"). O cartão aparece na grade
   de custos fixos, nos gastos do mês, na Agenda e no Relatório. A compra das licenças também tem "Cartão já usado".
