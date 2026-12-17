@@ -879,7 +879,7 @@ table.tabela { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 
 /* Contrato: como a compra foi paga */
 .meio-compra { font-size: 0.85rem; font-weight: 600; color: var(--info); margin-top: 4px; }
-[data-meio][hidden], #v-qtd-campo[hidden], #k-qtd-campo[hidden], #v-nf-campo[hidden], #v-nf-enviada-campo[hidden], #ct-entrega-campo[hidden], [data-compra-unica][hidden], #k-nota-licenca[hidden], .item-linha [hidden], [data-so-cartao][hidden] { display: none !important; }
+[data-meio][hidden], #v-qtd-campo[hidden], #k-qtd-campo[hidden], #v-nf-campo[hidden], #v-nf-enviada-campo[hidden], #ct-entrega-campo[hidden], [data-compra-unica][hidden], #k-nota-licenca[hidden], .item-linha [hidden], [data-so-cartao][hidden], #v-tipo-campo[hidden], #v-venc-campo[hidden], #v-valor-campo[hidden], #v-dif[hidden] { display: none !important; }
 /* compra informada por licença */
 #ct-itens:not(.por-licenca) .item-compra { display: none; }
 .item-compra { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--linha); }
@@ -960,3 +960,7 @@ table.tabela { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .banco-identificado { display: flex; align-items: center; gap: 8px; min-height: 30px; margin-top: 22px; }
 .banco-identificado .cli-logo { width: 26px; height: 26px; }
 .banco-identificado .cli-logo img { width: 20px; height: 20px; }
+
+/* contrato: recebimento parcelado com parcelas diferentes (uma linha por parcela) */
+.tabela-dif { max-width: 520px; }
+.tabela-dif input { width: 100%; }

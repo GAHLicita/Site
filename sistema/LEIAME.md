@@ -76,6 +76,11 @@ link para criar uma senha nova.
   telefone e WhatsApp), **faturamento** (e-mail para enviar a NF, responsável, telefone,
   onde enviar e o que precisa constar na nota), link da pasta no Drive, CNPJ e endereço,
   e todos os contratos com as parcelas. Tudo editável em "Editar dados".
+- **Recebimento parcelado (cadastro do contrato)**: com "Parcelado", escolha **Parcelas iguais** (o sistema divide o
+  valor total, vencendo mês a mês a partir do 1º vencimento) ou **Parcelas diferentes**: aparece uma linha por
+  parcela, conforme o nº de parcelas, para preencher o valor e o vencimento de cada uma. O valor de venda passa a
+  ser a soma das parcelas. Ao editar, o que já foi marcado (recebida, NF, emissão, imposto da NF) continua em
+  cada parcela.
 - **Contratos**: todos os contratos numa tabela, com filtros por situação, forma de
   recebimento e ano. A lista começa pelos que terminam a vigência mais cedo; no fim ficam os
   vencidos sem renovação, os contratos anteriores já renovados e os cancelados. Uma renovação

@@ -469,6 +469,13 @@
     const qtdV = v.qtdParcelas || (v.parcelas && v.parcelas.length) || 1;
     const qtdK = k.qtdParcelas || (k.parcelas && k.parcelas.length) || 1;
     const valorVendaCampo = v.forma === 'mensal' && qtdV ? calc.centavos(calc.num(v.valorTotal) / qtdV) : v.valorTotal;
+    // recebimento parcelado: parcelas de valores (ou datas) diferentes são digitadas uma a uma no formulário
+    const psV = v.parcelas || [];
+    const vDiferentes = v.forma === 'parcelado' && psV.length > 1 && (!!v.valoresDiferentes ||
+      psV.some((p) => Math.abs(calc.num(p.valor) - calc.num(psV[0].valor)) > 0.01 * psV.length + 0.01) ||
+      psV.some((p, i) => p.vencimento !== calc.addMeses(psV[0].vencimento, i)));
+    const linhaDif = (p, i) => '<tr><td>' + (i + 1) + 'ª</td><td><input class="mini" data-dif="valor" type="number" step="0.01" min="0" value="' + esc(p.valor) + '" aria-label="Valor da parcela ' + (i + 1) + '"></td>' +
+      '<td><input class="mini" data-dif="vencimento" type="date" value="' + esc(p.vencimento) + '" aria-label="Vencimento da parcela ' + (i + 1) + '"></td></tr>';
     const clientes = D.lista('clientes').slice().sort((a, b) => a.nome.localeCompare(b.nome));
     const produtos = [...new Set(D.lista('contratos').map((x) => x.produto).filter(Boolean))].sort();
     const fornecedores = [...new Set(D.lista('contratos').map((x) => x.fornecedor).filter(Boolean))].sort();
@@ -502,9 +509,12 @@
 
       '<div class="form-secao"><h3>Venda ao órgão (recebimento e faturamento da NF)</h3><div class="form-grade" data-ignorar>' +
       '<div class="campo"><label for="v-forma">Forma de recebimento e faturamento</label><select id="v-forma">' + opcoes(FORMAS_VENDA, v.forma) + '</select></div>' +
-      '<div class="campo"><label for="v-valor" id="v-valor-rotulo">Valor de venda</label><input id="v-valor" type="number" step="0.01" min="0" value="' + esc(valorVendaCampo) + '"></div>' +
+      '<div class="campo" id="v-tipo-campo"><label for="v-tipo">Valor das parcelas</label><select id="v-tipo">' + opcoes([['iguais', 'Parcelas iguais'], ['diferentes', 'Parcelas diferentes']], vDiferentes ? 'diferentes' : 'iguais') + '</select></div>' +
+      '<div class="campo" id="v-valor-campo"><label for="v-valor" id="v-valor-rotulo">Valor de venda</label><input id="v-valor" type="number" step="0.01" min="0" value="' + esc(valorVendaCampo) + '"></div>' +
       '<div class="campo" id="v-qtd-campo"><label for="v-qtd" id="v-qtd-rotulo">Nº de parcelas</label><input id="v-qtd" type="number" min="1" max="120" value="' + esc(qtdV) + '"></div>' +
-      '<div class="campo"><label for="v-venc">1º vencimento</label><input id="v-venc" type="date" value="' + esc(v.primeiroVencimento || (v.parcelas && v.parcelas[0] && v.parcelas[0].vencimento) || '') + '"></div>' +
+      '<div class="campo" id="v-venc-campo"><label for="v-venc">1º vencimento</label><input id="v-venc" type="date" value="' + esc(v.primeiroVencimento || (v.parcelas && v.parcelas[0] && v.parcelas[0].vencimento) || '') + '"></div>' +
+      '<div class="largo" id="v-dif" hidden><div class="tabela-rolagem"><table class="tabela tabela-compacta tabela-dif"><thead><tr><th>Parcela</th><th>Valor</th><th>Vencimento</th></tr></thead><tbody id="v-dif-corpo">' +
+      (vDiferentes ? psV.map(linhaDif).join('') : '') + '</tbody></table></div><div class="ajuda" id="v-dif-soma"></div></div>' +
       '<div class="campo"><label for="v-aliq">Imposto da NF (%)</label><input id="v-aliq" type="number" step="0.01" min="0" value="' + esc(v.aliquotaNF) + '"><span class="ajuda">Vale para todas as NFs. Se o imposto de uma NF for diferente, ajuste em "Editar valores, datas e NFs" nas parcelas a receber.</span></div>' +
       // faturamento da NF: uma NF por parcela (integral = uma NF; mensal = uma NF por mês), com lembrete na Agenda
       '<div class="campo"><label for="v-fat" id="v-fat-rotulo">Data do faturamento (emitir a NF)</label><input id="v-fat" type="date" value="' + esc(v.primeiroFaturamento || ((v.parcelas || [])[0] || {}).faturamento || '') + '"><span class="ajuda" id="v-fat-ajuda"></span></div>' +
@@ -541,11 +551,38 @@
     const $ = (s) => j.el.querySelector(s);
     j.el.querySelector('[data-cancelar]').addEventListener('click', j.fechar);
 
+    // parcelas diferentes: uma linha por parcela (valor e vencimento)
+    const lerDif = () => [...$('#v-dif-corpo').querySelectorAll('tr')].map((tr) => ({
+      valor: Number(tr.querySelector('[data-dif="valor"]').value) || 0,
+      vencimento: tr.querySelector('[data-dif="vencimento"]').value
+    }));
+    // acerta o número de linhas ao nº de parcelas: a 1ª vez parte da divisão igual; linhas novas vencem um mês depois da anterior
+    function montarDif() {
+      const dif = $('#v-forma').value === 'parcelado' && $('#v-tipo').value === 'diferentes';
+      $('#v-tipo-campo').hidden = $('#v-forma').value !== 'parcelado';
+      $('#v-dif').hidden = !dif;
+      $('#v-venc-campo').hidden = dif;
+      $('#v-valor-campo').hidden = dif;
+      if (!dif) return;
+      const n = Math.max(1, Math.min(120, Number($('#v-qtd').value) || 1));
+      const corpo = $('#v-dif-corpo');
+      let linhas = lerDif();
+      if (!linhas.length) {
+        linhas = calc.gerarParcelas(Number($('#v-valor').value) || 0, n, $('#v-venc').value || calc.addDias(hoje, 30)).map((p) => ({ valor: p.valor || '', vencimento: p.vencimento }));
+      }
+      while (linhas.length < n) {
+        const ult = linhas[linhas.length - 1];
+        linhas.push({ valor: '', vencimento: ult && ult.vencimento ? calc.addMeses(ult.vencimento, 1) : '' });
+      }
+      if (corpo.children.length !== n || !corpo.children.length) corpo.innerHTML = linhas.slice(0, n).map(linhaDif).join('');
+    }
+
     function termos() {
       const formaV = $('#v-forma').value;
       const qV = formaV === 'integral' ? 1 : Math.max(1, Number($('#v-qtd').value) || 1);
       const valorV = Number($('#v-valor').value) || 0;
-      const totalV = formaV === 'mensal' ? calc.centavos(valorV * qV) : valorV;
+      const difV = formaV === 'parcelado' && $('#v-tipo').value === 'diferentes' ? lerDif() : null;
+      const totalV = difV ? calc.centavos(difV.reduce((t, p) => t + p.valor, 0)) : formaV === 'mensal' ? calc.centavos(valorV * qV) : valorV;
       const porLicenca = $('#k-modo').value === 'licenca';
       let formaK = $('#k-forma').value;
       let qK = formaK === 'avista' ? 1 : Math.max(1, Number($('#k-qtd').value) || 1);
@@ -566,7 +603,7 @@
       }
       return {
         porLicenca,
-        formaV, qV, totalV, vencV: $('#v-venc').value, aliqV: Number($('#v-aliq').value) || 0,
+        formaV, qV, totalV, difV, vencV: difV ? (difV[0] || {}).vencimento || '' : $('#v-venc').value, aliqV: Number($('#v-aliq').value) || 0,
         formaK, qK, totalK, vencK, aliqK: Number($('#k-aliq').value) || 0
       };
     }
@@ -577,19 +614,23 @@
       $('#v-valor-rotulo').textContent = t.formaV === 'mensal' ? 'Valor por mês' : 'Valor total de venda';
       const umaNF = t.formaV === 'integral';
       $('#v-fat-rotulo').textContent = umaNF ? 'Data do faturamento (emitir a NF)' : '1º faturamento (emitir a 1ª NF)';
-      $('#v-fat-ajuda').textContent = umaNF ? 'Faturamento integral: uma NF. Aparece na Agenda até ser marcada como enviada.' : 'Faturamento ' + (t.formaV === 'mensal' ? 'mensal' : 'por parcela') + ': uma NF por parcela, no mesmo dia dos meses seguintes. Marque cada NF enviada em "Ver parcelas", no contrato.';
+      $('#v-fat-ajuda').textContent = umaNF ? 'Faturamento integral: uma NF. Aparece na Agenda até ser marcada como enviada.' : (t.difV ? 'Faturamento por parcela: uma NF por parcela; cada NF fica com a mesma antecedência do vencimento que a 1ª. Marque cada NF enviada em "Ver parcelas", no contrato.' : 'Faturamento ' + (t.formaV === 'mensal' ? 'mensal' : 'por parcela') + ': uma NF por parcela, no mesmo dia dos meses seguintes. Marque cada NF enviada em "Ver parcelas", no contrato.');
       $('#v-nf-campo').hidden = !umaNF;
       $('#v-nf-enviada-campo').hidden = !umaNF;
       $('#v-qtd-rotulo').textContent = t.formaV === 'mensal' ? 'Quantidade de meses' : 'Nº de parcelas';
+      if (t.difV) $('#v-dif-soma').textContent = t.difV.length + ' parcela(s) · total ' + moeda(t.totalV) + ' (o valor de venda é a soma das parcelas)';
       const impV = (t.totalV * t.aliqV) / 100;
       const impK = (t.totalK * t.aliqK) / 100;
       const lucro = t.totalV - t.totalK - impV - impK;
       $('#previa-contrato').innerHTML =
-        '<span>Venda total: <b>' + moeda(t.totalV) + '</b>' + (t.qV > 1 ? ' (' + t.qV + '× ' + moeda(t.totalV / t.qV) + ')' : '') + '</span>' +
+        '<span>Venda total: <b>' + moeda(t.totalV) + '</b>' + (t.difV ? ' (' + t.difV.length + ' parcelas diferentes)' : t.qV > 1 ? ' (' + t.qV + '× ' + moeda(t.totalV / t.qV) + ')' : '') + '</span>' +
         '<span>Compra: <b>' + moeda(t.totalK) + '</b>' + (t.porLicenca ? ' (por licença, ' + t.qK + ' pagamento(s))' : t.qK > 1 ? ' (' + t.qK + '×)' : '') + '</span>' +
         '<span>Impostos: <b>' + moeda(impV + impK) + '</b></span>' +
         '<span>Lucro: <b class="' + (lucro >= 0 ? 'positivo' : 'negativo') + '">' + moeda(lucro) + '</b>' + (t.totalV ? ' (' + pct(lucro / t.totalV) + ')' : '') + '</span>';
     }
+    ['#v-forma', '#v-tipo'].forEach((sel) => $(sel).addEventListener('change', () => { montarDif(); atualizar(); }));
+    $('#v-qtd').addEventListener('input', montarDif);
+    montarDif();
     j.el.querySelector('form').addEventListener('input', atualizar);
     atualizar();
     const mostrarEntrega = () => {
@@ -652,9 +693,13 @@
       const t = termos();
       const vAnt = c.venda || {};
       const kAnt = c.compra || {};
-      const mudouV = !vAnt.parcelas || !vAnt.parcelas.length || vAnt.forma !== t.formaV || calc.num(vAnt.valorTotal) !== t.totalV || (vAnt.qtdParcelas || vAnt.parcelas.length) !== t.qV || (vAnt.primeiroVencimento || '') !== t.vencV;
+      if (t.difV && t.difV.some((p) => !(p.valor > 0) || !p.vencimento)) { aviso('Preencha o valor e o vencimento de todas as parcelas.', true); return; }
+      const antigasV = vAnt.parcelas || [];
+      const mudouV = t.difV
+        ? antigasV.length !== t.difV.length || t.difV.some((p, i) => calc.num(antigasV[i].valor) !== p.valor || (antigasV[i].vencimento || '') !== p.vencimento)
+        : !antigasV.length || vAnt.forma !== t.formaV || !!vAnt.valoresDiferentes || calc.num(vAnt.valorTotal) !== t.totalV || (vAnt.qtdParcelas || antigasV.length) !== t.qV || (vAnt.primeiroVencimento || '') !== t.vencV;
       let mudouK = !kAnt.parcelas || !kAnt.parcelas.length || kAnt.forma !== t.formaK || calc.num(kAnt.valorTotal) !== t.totalK || (kAnt.qtdParcelas || kAnt.parcelas.length) !== t.qK || (kAnt.primeiroVencimento || '') !== t.vencK;
-      const venda = Object.assign({}, vAnt, { forma: t.formaV, valorTotal: t.totalV, qtdParcelas: t.qV, primeiroVencimento: t.vencV, aliquotaNF: t.aliqV });
+      const venda = Object.assign({}, vAnt, { forma: t.formaV, valorTotal: t.totalV, qtdParcelas: t.difV ? t.difV.length : t.qV, primeiroVencimento: t.vencV, aliquotaNF: t.aliqV, valoresDiferentes: !!t.difV });
       const compra = Object.assign({}, kAnt, { forma: t.formaK, valorTotal: t.totalK, qtdParcelas: t.qK, primeiroVencimento: t.vencK, aliquotaCompra: t.aliqK });
       const meio = $('#k-meio').value;
       compra.meio = meio;
@@ -662,13 +707,24 @@
       compra.cotacaoDolar = meio === 'dolar' && $('#k-cot').value !== '' ? Number($('#k-cot').value) : '';
       const finalCartao = $('#k-final').value.replace(/\D/g, '').slice(-4);
       compra.cartao = meio === 'cartao' ? { banco: $('#k-banco').value.trim(), bandeira: $('#k-bandeira').value, final: finalCartao, parcelas: $('#k-parcartao').value === '' ? '' : Number($('#k-parcartao').value), vencimentoFatura: $('#k-fatura').value } : null;
-      if (mudouV) venda.parcelas = refazerParcelas(vAnt.parcelas, t.totalV, t.qV, t.vencV || dados.dataEntrega || hoje);
+      if (mudouV && t.difV) {
+        // parcelas digitadas uma a uma; o que já foi marcado (recebida, NF, emissão, imposto da NF) fica pela posição
+        venda.parcelas = t.difV.map((p, i) => {
+          const nova = { num: i + 1, valor: calc.centavos(p.valor), vencimento: p.vencimento, pago: false, dataPagamento: '' };
+          const a = antigasV[i] || {};
+          ['pago', 'dataPagamento', 'nf', 'emissao', 'nfEnviada', 'aliquotaNF'].forEach((k) => { if (a[k] !== undefined) nova[k] = a[k]; });
+          return nova;
+        });
+      } else if (mudouV) venda.parcelas = refazerParcelas(vAnt.parcelas, t.totalV, t.qV, t.vencV || dados.dataEntrega || hoje);
       // faturamento: data de emitir a NF de cada parcela (a 1ª na data informada, as demais nos meses seguintes)
       venda.parcelas = JSON.parse(JSON.stringify(venda.parcelas || []));
       const fat = $('#v-fat').value;
       venda.primeiroFaturamento = fat;
       if (fat && (mudouV || (vAnt.primeiroFaturamento || '') !== fat || venda.parcelas.some((p) => !p.faturamento))) {
-        venda.parcelas.forEach((p, i) => (p.faturamento = calc.addMeses(fat, i)));
+        // parcelas diferentes: cada NF guarda a mesma distância do vencimento que a 1ª (datas podem não ser mês a mês)
+        venda.parcelas.forEach((p, i) => (p.faturamento = t.difV && venda.parcelas[0].vencimento && p.vencimento
+          ? calc.addDias(fat, calc.diasEntre(venda.parcelas[0].vencimento, p.vencimento))
+          : calc.addMeses(fat, i)));
       }
       if (t.formaV === 'integral' && venda.parcelas[0]) {
         const p0 = venda.parcelas[0];
