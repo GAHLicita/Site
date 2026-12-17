@@ -3,7 +3,7 @@
   const { esc, moeda, dataBR, mesBR, opcoes, seloVigencia, nomeCliente, ufCliente, nomeForma, janela } = GAH.u;
   const calc = GAH.calc;
   const D = GAH.dados;
-  const FILTRO_INICIAL = { busca: '', vigencia: '', forma: '', ano: '', cartao: '', compra: '', meio: '', mesVenc: '' };
+  const FILTRO_INICIAL = { busca: '', vigencia: '', forma: '', ano: '', cartao: '', compra: '', meio: '', mes: '' };
   const filtro = Object.assign({}, FILTRO_INICIAL);
   const MEIOS = [['real', 'Dinheiro em real (Pix, transferência, boleto)'], ['dolar', 'Dinheiro em dólar'], ['cartao', 'Cartão de crédito'], ['sem', 'Forma não informada']];
 
@@ -26,6 +26,11 @@
   }
   GAH.abrirContrato = abrirContrato;
 
+  const MESES_FILTRO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'].map((m, i) => [String(i + 1).padStart(2, '0'), m.charAt(0).toUpperCase() + m.slice(1)]);
+  /* Filtro de mês: vale para o vencimento das parcelas de compra. Com o mês escolhido, o ano escolhido também passa a
+     ser o do vencimento (dezembro + 2026 = parcelas que vencem em dezembro de 2026); sem ano, dezembro de qualquer ano. */
+  const venceNoMes = (p) => !!p.vencimento && p.vencimento.slice(5, 7) === filtro.mes && (!filtro.ano || p.vencimento.slice(0, 4) === filtro.ano);
+
   /* Parcelas lançadas no cartão escolhido no filtro, mês a mês (fatura), com contrato e licença de cada uma. */
   function painelCartao(linhas, cartoes, hoje) {
     if (!filtro.cartao) return '';
@@ -34,7 +39,7 @@
       const doCartao = compraCartao.filter((p) => p.chave === filtro.cartao).sort((a, b) => (a.vencimento || '').localeCompare(b.vencimento || ''));
       doCartao.forEach((p, i) => {
         // com o mês de vencimento escolhido, só a fatura daquele mês (o nº da parcela continua o de todo o parcelamento)
-        if (filtro.mesVenc && calc.mesDe(p.vencimento || '') !== filtro.mesVenc) return;
+        if (filtro.mes && !venceNoMes(p)) return;
         itens.push(Object.assign({ c, orgao, n: i + 1, de: doCartao.length }, p));
       });
     });
@@ -60,7 +65,10 @@
   GAH.telas.contratos = function (main) {
     const hoje = calc.hoje();
     const todos = D.lista('contratos').map((c) => ({ c, s: calc.resumoContrato(c, hoje), orgao: nomeCliente(c.clienteId) }));
-    const anos = [...new Set(todos.map(({ c }) => (c.vigenciaInicio || c.dataEntrega || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+    const anosSet = new Set(todos.map(({ c }) => (c.vigenciaInicio || c.dataEntrega || '').slice(0, 4)).filter(Boolean));
+    // com mês escolhido o ano é o do vencimento da compra: entram também os anos das parcelas de compra
+    if (filtro.mes) todos.forEach(({ c }) => (((c.compra && c.compra.parcelas) || []).forEach((p) => { if (p.vencimento) anosSet.add(p.vencimento.slice(0, 4)); })));
+    const anos = [...anosSet].sort().reverse();
     // Ordem: os que terminam a vigência primeiro no topo; vencidos sem renovação, contratos já renovados e
     // cancelados no fim. Renovação ainda não entregue mostra a vigência do contrato atual (o anterior).
     const ren = calc.renovacoes(D.lista('contratos'), hoje);
@@ -77,16 +85,6 @@
     todos.forEach((x) => x.compraCartao.forEach((p) => { if (p.chave) cartoes[p.chave] = p.cartao; }));
     const opcoesCartao = Object.entries(cartoes).map(([k, c]) => [k, GAH.textoCartao(c)]).sort((a, b) => a[1].localeCompare(b[1]));
     if (filtro.meio !== 'cartao' || (filtro.cartao && !cartoes[filtro.cartao])) filtro.cartao = '';
-    // mês de vencimento da compra: meses em que há parcela de compra (na forma de pagamento e no cartão escolhidos)
-    const mesesVenc = new Set();
-    todos.forEach((x) => x.compraCartao.forEach((p) => {
-      if (!p.vencimento) return;
-      if (filtro.meio && (filtro.meio === 'sem' ? p.meio : p.meio !== filtro.meio)) return;
-      if (filtro.cartao && p.chave !== filtro.cartao) return;
-      mesesVenc.add(calc.mesDe(p.vencimento));
-    }));
-    if (filtro.mesVenc) mesesVenc.add(filtro.mesVenc);
-    const opcoesMesVenc = [...mesesVenc].sort().map((m) => [m, 'Vence em ' + mesBR(m)]);
     // imposto da NF de cada contrato: pago quando a DAS do mês da NF está paga em Contabilidade
     const mesesDasPagos = GAH.mesesDasPagos();
     todos.forEach((x) => (x.imposto = calc.impostoNF(x.c, mesesDasPagos, hoje, D.configuracao().impostosPagosAte)));
@@ -101,7 +99,7 @@
         // licenças não entregues: contrato novo ou renovação ainda sem a entrega (cancelados ficam de fora)
         if (filtro.vigencia === 'naoEntregue' ? entregue || c.status === 'cancelado' : filtro.vigencia === 'imposto' ? !(imposto.aPagar > 0) || c.status === 'cancelado' : filtro.vigencia === 'receber' ? s.aReceber <= 0 : filtro.vigencia === 'pagar' ? s.aPagar <= 0 : filtro.vigencia === 'atraso' ? s.parcelasAtrasadas === 0 : filtro.vigencia && s.vigencia !== filtro.vigencia) return false;
         if (filtro.forma && (c.venda && c.venda.forma) !== filtro.forma) return false;
-        if (filtro.ano && (c.vigenciaInicio || c.dataEntrega || '').slice(0, 4) !== filtro.ano) return false;
+        if (filtro.ano && !filtro.mes && (c.vigenciaInicio || c.dataEntrega || '').slice(0, 4) !== filtro.ano) return false;
         return true;
       })
       .filter((x) => {
@@ -114,12 +112,12 @@
         if (filtro.compra === 'avista' && doCartao.length !== 1) return false;
         if (filtro.compra === 'parcelado' && doCartao.length < 2) return false;
         // mês de vencimento da compra: o contrato tem parcela de compra vencendo nesse mês (na forma/cartão escolhidos)
-        if (filtro.mesVenc) {
-          doCartao = doCartao.filter((p) => calc.mesDe(p.vencimento || '') === filtro.mesVenc);
+        if (filtro.mes) {
+          doCartao = doCartao.filter(venceNoMes);
           if (!doCartao.length) return false;
         }
         // quanto falta pagar só nessa forma de pagamento / cartão / mês
-        x.aPagarFiltro = filtro.meio || filtro.cartao || filtro.mesVenc ? calc.centavos(doCartao.filter((p) => !p.pago).reduce((t, p) => t + calc.num(p.valor), 0)) : null;
+        x.aPagarFiltro = filtro.meio || filtro.cartao || filtro.mes ? calc.centavos(doCartao.filter((p) => !p.pago).reduce((t, p) => t + calc.num(p.valor), 0)) : null;
         // "Com compra a pagar" + forma de pagamento e/ou mês: só se faltar pagar algo nessa forma e nesse mês (não vale
         // o que falta no cartão quando o filtro é dinheiro, nem o que vence em outro mês)
         if (filtro.vigencia === 'pagar' && x.aPagarFiltro !== null && x.aPagarFiltro <= 0) return false;
@@ -135,7 +133,7 @@
     };
     const somaImposto = linhas.reduce((t, x) => ({ total: t.total + x.imposto.total, aPagar: t.aPagar + x.imposto.aPagar }), { total: 0, aPagar: 0 });
     // texto curto da forma de pagamento filtrada, para a coluna A pagar
-    const rotuloMeio = () => [filtro.cartao ? 'neste cartão' : { real: 'em real', dolar: 'em dólar', cartao: 'no cartão', sem: 'sem forma informada' }[filtro.meio] || '', filtro.mesVenc ? 'em ' + mesBR(filtro.mesVenc) : ''].filter(Boolean).join(' ');
+    const rotuloMeio = () => [filtro.cartao ? 'neste cartão' : { real: 'em real', dolar: 'em dólar', cartao: 'no cartão', sem: 'sem forma informada' }[filtro.meio] || '', filtro.mes ? 'em ' + MESES_FILTRO[Number(filtro.mes) - 1][1].toLowerCase() + (filtro.ano ? ' ' + filtro.ano : '') : ''].filter(Boolean).join(' ');
     const somaFiltro = linhas.reduce((t, x) => t + (x.aPagarFiltro || 0), 0);
     const soma = linhas.reduce((t, { s }) => ({ venda: t.venda + s.venda, recebido: t.recebido + s.recebido, aReceber: t.aReceber + s.aReceber, aPagar: t.aPagar + s.aPagar, lucro: t.lucro + s.lucro }), { venda: 0, recebido: 0, aReceber: 0, aPagar: 0, lucro: 0 });
 
@@ -151,10 +149,10 @@
       '<select class="filtro" id="ct-vig" aria-label="Situação">' + opcoes([['vigente', 'Vigentes'], ['vencendo', 'Vencendo em breve'], ['encerrada', 'Encerrados'], ['receber', 'Com valor a receber'], ['atraso', 'Com parcela atrasada'], ['pagar', 'Com compra a pagar'], ['naoEntregue', 'Licenças não entregues'], ['imposto', 'Com imposto a pagar'], ['cancelado', 'Cancelados']], filtro.vigencia, 'Todas as situações') + '</select>' +
       '<select class="filtro" id="ct-forma" aria-label="Forma de recebimento">' + opcoes([['integral', 'Integral'], ['mensal', 'Mensal'], ['parcelado', 'Parcelado']], filtro.forma, 'Toda forma de recebimento') + '</select>' +
       '<select class="filtro" id="ct-compra" aria-label="Forma da compra">' + opcoes([['avista', 'Compra à vista'], ['parcelado', 'Compra parcelada']], filtro.compra, 'Toda forma de compra') + '</select>' +
-      '<select class="filtro" id="ct-ano" aria-label="Ano de início">' + opcoes(anos, filtro.ano, 'Todos os anos') + '</select>' +
+      '<select class="filtro" id="ct-ano" aria-label="Ano" title="Sem mês: ano de início do contrato. Com mês: ano do vencimento da compra">' + opcoes(anos, filtro.ano, 'Todos os anos') + '</select>' +
+      '<select class="filtro" id="ct-mes" aria-label="Mês do vencimento da compra" title="Mês do vencimento das parcelas de compra">' + opcoes(MESES_FILTRO, filtro.mes, 'Todos os meses') + '</select>' +
       '<select class="filtro" id="ct-meio" aria-label="Forma de pagamento da compra">' + opcoes(MEIOS, filtro.meio, 'Toda forma de pagamento') + '</select>' +
       (filtro.meio === 'cartao' && opcoesCartao.length ? '<select class="filtro" id="ct-cartao" aria-label="Cartão da compra">' + opcoes(opcoesCartao, filtro.cartao, 'Todos os cartões') + '</select>' : '') +
-      '<select class="filtro" id="ct-mesvenc" aria-label="Mês de vencimento da compra">' + opcoes(opcoesMesVenc, filtro.mesVenc, 'Todo vencimento da compra') + '</select>' +
       '<button type="button" class="botao secundario" id="ct-limpar"' + (visao !== 'total' || Object.keys(FILTRO_INICIAL).some((k) => filtro[k] !== FILTRO_INICIAL[k]) ? '' : ' disabled') + '>Limpar filtros</button>' +
       '</div></div>' +
       (linhas.length
@@ -178,7 +176,7 @@
             '<td class="valor ' + (s.lucro < 0 ? 'negativo' : '') + '">' + moeda(s.lucro) + '</td>' +
             '<td>' + selo(x) + '</td></tr>';
           }).join('') +
-          '</tbody><tfoot><tr><td colspan="2">' + linhas.length + ' contrato(s)</td><td></td><td class="valor">' + moeda(soma.venda) + '</td><td class="valor">' + moeda(soma.recebido) + '</td><td class="valor">' + moeda(soma.aReceber) + '</td><td class="valor">' + moeda(somaImposto.total) + (somaImposto.aPagar ? '<span class="sub">a pagar ' + moeda(somaImposto.aPagar) + '</span>' : '') + '</td><td class="valor">' + moeda(soma.aPagar) + (filtro.meio || filtro.cartao || filtro.mesVenc ? (calc.centavos(somaFiltro) !== calc.centavos(soma.aPagar) ? '<span class="sub"><b>' + moeda(somaFiltro) + '</b> ' + esc(rotuloMeio()) + '</span>' : '') : '') + '</td><td class="valor">' + moeda(soma.lucro) + '</td><td></td></tr></tfoot></table></div>'
+          '</tbody><tfoot><tr><td colspan="2">' + linhas.length + ' contrato(s)</td><td></td><td class="valor">' + moeda(soma.venda) + '</td><td class="valor">' + moeda(soma.recebido) + '</td><td class="valor">' + moeda(soma.aReceber) + '</td><td class="valor">' + moeda(somaImposto.total) + (somaImposto.aPagar ? '<span class="sub">a pagar ' + moeda(somaImposto.aPagar) + '</span>' : '') + '</td><td class="valor">' + moeda(soma.aPagar) + (filtro.meio || filtro.cartao || filtro.mes ? (calc.centavos(somaFiltro) !== calc.centavos(soma.aPagar) ? '<span class="sub"><b>' + moeda(somaFiltro) + '</b> ' + esc(rotuloMeio()) + '</span>' : '') : '') + '</td><td class="valor">' + moeda(soma.lucro) + '</td><td></td></tr></tfoot></table></div>'
         : '<div class="vazio"><strong>' + (todos.length ? 'Nenhum contrato com esses filtros' : 'Nenhum contrato cadastrado') + '</strong>' + (todos.length ? 'Mude a busca ou os filtros.' : 'Cadastre primeiro o órgão em Clientes e depois o contrato.') + '</div>') +
       '</section>' +
       painelCartao(linhas, cartoes, hoje);
@@ -198,7 +196,7 @@
       filtro.compra = main.querySelector('#ct-compra').value;
       filtro.meio = main.querySelector('#ct-meio').value;
       filtro.cartao = main.querySelector('#ct-cartao') ? main.querySelector('#ct-cartao').value : '';
-      filtro.mesVenc = main.querySelector('#ct-mesvenc').value;
+      filtro.mes = main.querySelector('#ct-mes').value;
       const pos = main.querySelector('#ct-busca').selectionStart;
       GAH.telas.contratos(main);
       const b = main.querySelector('#ct-busca');
@@ -212,7 +210,7 @@
       GAH.telas.contratos(main);
     });
     main.querySelectorAll('[data-visao]').forEach((bt) => bt.addEventListener('click', () => { GAH.visaoFinanceira(bt.dataset.visao); GAH.telas.contratos(main); }));
-    ['#ct-vig', '#ct-forma', '#ct-ano', '#ct-compra', '#ct-meio', '#ct-cartao', '#ct-mesvenc'].forEach((s) => { if (main.querySelector(s)) main.querySelector(s).addEventListener('change', reler); });
+    ['#ct-vig', '#ct-forma', '#ct-ano', '#ct-compra', '#ct-meio', '#ct-cartao', '#ct-mes'].forEach((s) => { if (main.querySelector(s)) main.querySelector(s).addEventListener('change', reler); });
     main.querySelectorAll('tr[data-abrir-contrato]').forEach((tr) => tr.addEventListener('click', () => abrirContrato(tr.dataset.abrirContrato)));
     main.querySelectorAll('tr[data-id]').forEach((tr) => tr.addEventListener('click', (e) => { if (!e.target.closest('[data-entregue]')) abrirContrato(tr.dataset.id); }));
     // Ok de entrega das licenças (renovação: a partir daí passa a mostrar a nova vigência).

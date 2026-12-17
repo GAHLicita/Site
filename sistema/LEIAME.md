@@ -124,10 +124,11 @@ link para criar uma senha nova.
   "Com compra a pagar" junto com uma forma de pagamento (ou um cartão) mostra só os contratos que ainda têm algo a
   pagar **nessa forma**: um contrato com a licença em dinheiro já quitada e outra ainda em aberto no cartão não
   aparece no filtro de dinheiro. Na coluna A pagar aparece também quanto falta só na forma filtrada.
-  O filtro **"Vence em (mês)"** (vencimento da compra) mostra os contratos com parcela de compra vencendo naquele
-  mês, na forma de pagamento e no cartão escolhidos. Com "Com compra a pagar", só os que têm parcela **em aberto**
-  naquele mês (ex.: compra a pagar + cartão Bradesco + dezembro 2026). A lista de meses mostra só os meses que têm
-  parcela na forma/cartão escolhidos, e o quadro "Parcelas no cartão" passa a mostrar só a fatura daquele mês.
+  Ao lado do **Ano** há a caixa **Mês**, que vale para o vencimento das parcelas de compra. Com mês escolhido, o ano
+  passa a ser o do vencimento (Dezembro + 2026 = parcelas que vencem em dezembro de 2026; sem ano, dezembro de
+  qualquer ano). Sem mês, o Ano continua sendo o ano de início do contrato. Com "Com compra a pagar", só os que têm
+  parcela **em aberto** naquele mês (ex.: compra a pagar + cartão Bradesco + 2026 + Dezembro); o quadro "Parcelas no
+  cartão" mostra só a fatura daquele mês.
 - **Qual cartão**: em custos fixos e despesas avulsas, escolha a forma de pagamento; com "Cartão de crédito",
   informe banco, bandeira e os 4 últimos dígitos (ou escolha em "Cartão já usado"). O cartão aparece na grade
   de custos fixos, nos gastos do mês, na Agenda e no Relatório. A compra das licenças também tem "Cartão já usado".
